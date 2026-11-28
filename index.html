@@ -47,6 +47,7 @@ td input[type=checkbox]{display:block;margin:0 auto}
 td textarea{display:block;padding:4px 4px;resize:none;overflow:hidden;height:30px}
 [data-w=m]{width:92px}[data-w=v]{width:100px}[data-w=n]{width:130px}
 [data-w=s]{width:34px}[data-w=r]{width:46px}[data-w=g]{width:46px}[data-w=x]{width:50px}
+[data-w=dt]{width:128px}[data-w=nm]{width:110px}[data-w=bw]{width:58px}[data-w=lf]{width:62px}
 [data-w=est]{width:78px}[data-w=l]{width:54px}[data-w=rpe]{width:40px}[data-w=i]{width:48px}
 td:has(>input[type=checkbox]){width:34px}
 td input,td textarea{text-align:left}
@@ -72,10 +73,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}tr.link{cursor:poin
 #toast.err{background:#8E2C25;border-color:#8E2C25}
 </style></head><body>
 <header><h1>Training log</h1>
-<nav id="tabs"><button data-tab="log">Daily log</button><button data-tab="train">Training</button><button data-tab="prog">Program</button><button data-tab="progress">Progress</button></nav></header>
+<nav id="tabs"><button data-tab="log">Daily log</button><button data-tab="train">Training</button><button data-tab="prog">Program</button><button data-tab="progress">Progress</button><button data-tab="meets">Comp</button></nav></header>
 <main>
 <section id="tab-log" hidden></section><section id="tab-train" hidden></section>
-<section id="tab-prog" hidden></section><section id="tab-progress" hidden></section>
+<section id="tab-prog" hidden></section><section id="tab-progress" hidden></section><section id="tab-meets" hidden></section>
 </main>
 <div id="toast" role="status"></div>
 <script>
@@ -85,12 +86,14 @@ const n=v=>{const x=parseFloat(v);return isFinite(x)?x:null};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const COL={squat:'#6AA9E6',bench:'#F0766B',deadlift:'#D9B35A'},LIFTS=['squat','bench','deadlift'];
 const cap=s=>s[0].toUpperCase()+s.slice(1);
-const RANGE_LO=0.95,RANGE_HI=1.02;                 // low / high multipliers for the load range
+const RANGE_LO=0.97,RANGE_HI=1.03;                 // low / high multipliers for the load range
+const E1_FRAC=0.95;                                // calculated E1RM is 95% of the true max
 
 /* ---------- storage ---------- */
 let DB;try{DB=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 DB=DB||{v:2,comp:null,nut:{},mesos:[]};
 delete DB.estF;                                     // factor removed
+DB.meets=DB.meets||[];DB.sex=DB.sex||'m';DB.equip=DB.equip||'classic';DB.basis=DB.basis||'full';
 let tm;const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB));return true}catch(e){toast('Could not save (storage full or blocked). Export a backup.',1);return false}};
 const save=()=>{clearTimeout(tm);tm=setTimeout(persist,200)};
 addEventListener('pagehide',()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}});
@@ -137,7 +140,10 @@ function calcWeek(w){
 // Training max: typed value for the mesocycle, else best E1RM of the previous mesocycle
 function prevMax(mi,l){const P=DB.mesos[mi-1];if(!P)return null;let b=null;
   P.weeks.forEach(w=>{const v=calcWeek(w).e[l];if(v&&(b==null||v>b))b=v});return b}
-const tmax=(mi,l)=>n(DB.mesos[mi]?.tm?.[l])??prevMax(mi,l);
+// Auto training max = best E1RM of the previous mesocycle / 0.95 (i.e. the 100% estimate)
+const prevTM=(mi,l)=>{const v=prevMax(mi,l);return v==null?null:v/E1_FRAC};
+const prevTMtxt=(mi,l)=>{const v=prevTM(mi,l);return v==null?'–':+v.toFixed(1)};
+const tmax=(mi,l)=>n(DB.mesos[mi]?.tm?.[l])??prevTM(mi,l);
 // Load range for a top set: max x RPE% x relative intensity x (0.95 low, 1.02 high), rounded to 2.5
 function estRange(TM,r){
   if(!r||r.b)return null;
@@ -172,7 +178,7 @@ function progRows(){
 /* ---------- state ---------- */
 const mrow=()=>({m:'',v:'',s:'',r:'',g:'',x:'',l:'',rpe:'',i:'',e:false,b:false}),arow=()=>({m:'',s:'',r:'',l:'',g:'',n:''});
 const newDay=()=>({title:'',main:[mrow()],acc:[arow()]});
-const S={tab:'log',date:today(),mi:0,wk:0,dy:0,rc:{reps:'',rpe:'',max:''}};
+const S={tab:'log',date:today(),mi:0,wk:0,dy:0,ref:null,rc:{reps:'',rpe:'',max:''}};
 const curM=()=>DB.mesos[S.mi],curW=()=>curM()?.weeks[S.wk];
 
 // One-time upgrade: older data had no E1RM ticks, so tick the last "Comp" top set per lift each week
@@ -190,8 +196,8 @@ function init(){migrate();S.mi=Math.max(DB.mesos.length-1,0);S.wk=0;S.dy=0;
 /* ---------- tabs ---------- */
 function showTab(t){S.tab=t;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
-  ['log','train','prog','progress'].forEach(x=>$('#tab-'+x).hidden=x!==t);
-  ({log:rLog,train:rTrain,prog:rProg,progress:rProgress})[t]();}
+  ['log','train','prog','progress','meets'].forEach(x=>$('#tab-'+x).hidden=x!==t);
+  ({log:rLog,train:rTrain,prog:rProg,progress:rProgress,meets:rMeets})[t]();}
 
 /* ---------- daily log ---------- */
 const NF=[['f','Fat (g)'],['c','Carbs (g)'],['p','Protein (g)'],['am','Weight AM (kg)'],['pm','Weight PM (kg)'],['w','Water']];
@@ -246,7 +252,7 @@ function dayHtml(D){
   return`<div class="day-title"><input data-f="day" data-k="title" value="${esc(D.title)}" placeholder="Day title"></div>
   <div class="sub">Main lifts</div><div class="panel scroll"><table>${head(MC)}${main}</table></div><button class="quiet" data-act="addrow" data-f="main">+ Main lift</button>
   <div class="sub">Accessories</div><div class="panel scroll"><table>${head(AC)}${acc}</table></div><button class="quiet" data-act="addrow" data-f="acc">+ Accessory</button>
-  <p class="hint"><b>Load</b> is the one weight you enter: it drives back-offs, intensity and E1RM. <b>Range</b> = training max × RPE % × Rel % (comp = 100, pause squat 90-95), shown as low–high (× 0.95 to × 1.02). Tick <b>E1RM</b> on the top sets that count toward the week's E1RM. Tick <b>Back</b> for rows calculated from the top set above (type their intensity, e.g. 0.72).</p>`;
+  <p class="hint"><b>Load</b> is the one weight you enter: it drives back-offs, intensity and E1RM. <b>Range</b> = training max × RPE % × Rel % (comp = 100, pause squat 90-95), shown as low–high (× 0.97 to × 1.03). Tick <b>E1RM</b> on the top sets that count toward the week's E1RM. Tick <b>Back</b> for rows calculated from the top set above (type their intensity, e.g. 0.72).</p>`;
 }
 /* ---------- RPE calculator (bottom of Training tab) ---------- */
 // "5" -> [5]; "3x5" -> [5,5,5] (sets x reps); "5,4,3" -> [5,4,3]
@@ -277,12 +283,12 @@ function rTrain(){
   S.wk=Math.min(S.wk,M.weeks.length-1);const W=M.weeks[S.wk];S.dy=Math.min(S.dy,Math.max(W.days.length-1,0));const D=W.days[S.dy];
   el.innerHTML=`<div class="row"><label>Mesocycle<select data-act="meso">${DB.mesos.map((m,i)=>`<option value="${i}" ${i===S.mi?'selected':''}>${esc(m.name)}</option>`).reverse().join('')}</select></label></div>
   <div class="panel" style="margin-top:12px"><div class="row"><b>Training max (kg)</b>
-  ${LIFTS.map(l=>`<label>${cap(l)}<input data-tm="${l}" inputmode="decimal" size="6" placeholder="${prevMax(S.mi,l)??'–'}" value="${esc(M.tm?.[l]??'')}"></label>`).join('')}</div>
-  <p class="hint">Leave a max blank to use the best E1RM from the previous mesocycle (shown greyed).</p></div>
+  ${LIFTS.map(l=>`<label>${cap(l)}<input data-tm="${l}" inputmode="decimal" size="6" placeholder="${prevTMtxt(S.mi,l)}" value="${esc(M.tm?.[l]??'')}"></label>`).join('')}</div>
+  <p class="hint">Leave a max blank to use the best E1RM from the previous mesocycle ÷ 0.95, i.e. the 100% estimate (shown greyed). A max you type is used as entered.</p></div>
   <div class="seg" id="weekSeg"></div>
   <div class="week"><label class="title"><input data-f="wk" data-k="title" value="${esc(W.title)}"></label>
   <label>Week starts<input type="date" data-f="wk" data-k="start" value="${W.start||''}"></label><div class="e1" id="e1box"></div></div>
-  <div class="seg">${W.days.map((d,i)=>`<button data-act="dy" data-i="${i}" aria-pressed="${i===S.dy}">Day ${i+1}</button>`).join('')}<button data-act="addday">+ Day</button></div>
+  <div class="seg">${W.days.map((d,i)=>`<button data-act="dy" data-i="${i}" aria-pressed="${i===S.dy}">Day ${i+1}</button>`).join('')}<button data-act="addday">+ Day</button>${W.days.length?'<button data-act="delday" style="border-color:#8E2C25;color:#F0766B">Delete day</button>':''}</div>
   <div>${D?dayHtml(D):'<p class="empty">No days in this week. Add one.</p>'}</div>${rcHtml()}`;
   rWeekSeg();refreshCalc();el.querySelectorAll('textarea').forEach(fit);rcUpdate();
 }
@@ -306,7 +312,7 @@ function rProg(){
   <div class="row" style="margin-top:10px"><label>Copy structure from<select id="m_tpl"><option value="">Blank</option>${opts}</select></label></div>
   <div style="margin-top:10px;display:grid;gap:8px"><label class="check"><input type="checkbox" id="m_rpe" checked>Clear logged RPE</label><label class="check"><input type="checkbox" id="m_notes" checked>Clear accessory notes</label><label class="check"><input type="checkbox" id="m_loads">Clear typed loads</label></div>
   <div style="margin-top:14px"><button class="go" data-act="mk">Create mesocycle</button></div>
-  <p class="hint">Training maxes start blank, so they default to the best E1RM of the mesocycle before it.</p></div>
+  <p class="hint">Training maxes start blank, so they default to the best E1RM of the mesocycle before it, divided by 0.95.</p></div>
   <div class="panel"><h2>Copy a week</h2><p class="hint" style="margin-top:0">In: <b>${esc(M?.name||'–')}</b></p>
   <div class="row"><label>From<select id="cw_from">${wopts}</select></label><label>To<select id="cw_to">${wopts}</select></label><label>Load change %<input id="cw_pct" value="0" inputmode="decimal" size="4"></label></div>
   <div class="row" style="margin-top:14px"><button class="go" data-act="cp">Copy week</button><button class="quiet" data-act="addweek">Add week (copy of last)</button></div>
@@ -323,6 +329,65 @@ function rProg(){
 const clearWeek=(w,o={})=>w.days.forEach(d=>{d.main.forEach(r=>{if(o.rpe)r.rpe='';if(o.loads&&!r.b)r.l=''});if(o.notes)d.acc.forEach(r=>r.n='')});
 
 /* ---------- progress ---------- */
+/* ---------- competition maxes ---------- */
+// IPF GL (Goodlift) coefficients, powerlifting total: points = total*100 / (A - B*e^(-C*bw))
+const GL={m:{classic:[1199.72839,1025.18162,0.00921],equipped:[1236.25115,1449.21864,0.01644]},
+          f:{classic:[610.32796,1045.59282,0.03048],equipped:[758.63878,949.31382,0.02435]}};
+function glPts(total,bw){const c=GL[DB.sex]?.[DB.equip];if(!c||!total||!bw)return null;return total*100/(c[0]-c[1]*Math.exp(-c[2]*bw))}
+const meetTotal=m=>{const v=[m.s,m.b,m.d].map(n);return v.every(x=>x!=null)?v[0]+v[1]+v[2]:null};
+const LK={squat:'s',bench:'b',deadlift:'d'};
+// Current performance: latest E1RM per lift (weeks starting up to today) and latest bodyweight
+function curPerf(){
+  const rows=progRows(),t=today(),upto=rows.filter(r=>r.d<=t),pool=upto.length?upto:rows,e={};
+  LIFTS.forEach(l=>{const r=[...pool].reverse().find(x=>x[l]);if(r)e[l]={v:r[l],d:r.d}});
+  const b=bio();let bw=null,bwd=null;
+  for(let i=b.length-1;i>=0;i--){const v=b[i].avgA??b[i].am;if(v){bw=v;bwd=b[i].d;break}}
+  return{e,bw,bwd};
+}
+function meetCells(){
+  document.querySelectorAll('[data-mc]').forEach(td=>{
+    const[i,k]=td.dataset.mc.split('|'),m=DB.meets[+i];if(!m)return;
+    const t=meetTotal(m);
+    if(k==='t')td.textContent=t==null?'–':+t.toFixed(1);
+    else{const g=glPts(t,n(m.bw));td.textContent=g==null?'–':g.toFixed(2)}
+  });
+}
+function meetEdit(t){const m=DB.meets[+t.dataset.meet];if(!m)return;m[t.dataset.k]=t.value;save();meetCells();rCmp()}
+function rMeets(){
+  const rows=DB.meets.map((m,i)=>`<tr><td><input type="date" data-meet="${i}" data-k="date" data-w="dt" value="${esc(m.date)}"></td>
+  <td><input data-meet="${i}" data-k="name" data-w="nm" placeholder="Meet" value="${esc(m.name)}"></td>
+  ${['bw','s','b','d'].map(k=>`<td><input data-meet="${i}" data-k="${k}" data-w="${k==='bw'?'bw':'lf'}" inputmode="decimal" value="${esc(m[k])}"></td>`).join('')}
+  <td class="n" data-mc="${i}|t"></td><td class="n" data-mc="${i}|g"></td><td><button class="x" data-act="delmeet" data-i="${i}">×</button></td></tr>`).join('');
+  $('#tab-meets').innerHTML=`<div class="panel"><h2>Competition maxes</h2>
+  <div class="row"><label>Sex<select data-set="sex"><option value="m" ${DB.sex==='m'?'selected':''}>Men</option><option value="f" ${DB.sex==='f'?'selected':''}>Women</option></select></label>
+  <label>Equipment<select data-set="equip"><option value="classic" ${DB.equip==='classic'?'selected':''}>Classic</option><option value="equipped" ${DB.equip==='equipped'?'selected':''}>Equipped</option></select></label></div>
+  <div class="scroll" style="margin-top:12px"><table><tr><th>Date</th><th>Meet</th><th>BW</th><th>Squat</th><th>Bench</th><th>Dead</th><th class="n">Total</th><th class="n">GL</th><th></th></tr>${rows}</table></div>
+  <div style="margin-top:10px"><button class="go" data-act="addmeet">+ Add competition</button></div>
+  <p class="hint">Enter the bodyweight and best squat, bench and deadlift for each meet (kg). GL = IPF GL points: total × 100 ÷ (A − B·e^(−C·BW)), using the 2020 IPF coefficients for the sex and equipment selected.</p></div>
+  <div class="panel"><h2>Current vs competition</h2><div id="cmpBox"></div></div>`;
+  meetCells();rCmp();
+}
+function rCmp(){
+  const box=$('#cmpBox');if(!box)return;
+  const M=DB.meets;
+  if(!M.length){box.innerHTML='<p class="empty">Add a competition entry above to compare against.</p>';return}
+  let ri=0;M.forEach((m,i)=>{if(String(m.date||'')>=String(M[ri].date||''))ri=i});
+  if(S.ref!=null&&M[S.ref])ri=S.ref;
+  const ref=M[ri],cp=curPerf(),k=DB.basis==='e1rm'?1:1/E1_FRAC,rbw=n(ref.bw);
+  const cur={};LIFTS.forEach(l=>{if(cp.e[l])cur[l]=Math.round(cp.e[l].v*k*10)/10});
+  const dc=(c,r,dp)=>{if(c==null||r==null)return'<td class="n">–</td><td class="n">–</td>';const d=c-r;
+    return`<td class="n" style="color:${d>=0?'#3DDC84':'#F0766B'}">${d>=0?'+':''}${d.toFixed(dp)}</td><td class="n">${(c/r*100).toFixed(1)}%</td>`};
+  const row=(label,r,c,dp)=>`<tr><td>${label}</td><td class="n">${r==null?'–':r.toFixed(dp)}</td><td class="n">${c==null?'–':c.toFixed(dp)}</td>${dc(c,r,dp)}</tr>`;
+  const rt=meetTotal(ref),ct=LIFTS.every(l=>cur[l]!=null)?LIFTS.reduce((s,l)=>s+cur[l],0):null;
+  const lifts=LIFTS.map(l=>row(cap(l),n(ref[LK[l]]),cur[l]??null,1)).join('');
+  const src=LIFTS.filter(l=>cp.e[l]).map(l=>`${cap(l)} ${fd(cp.e[l].d)}`).join(', ');
+  box.innerHTML=`<div class="row"><label>Compare against<select data-ref="1">${M.map((m,i)=>`<option value="${i}" ${i===ri?'selected':''}>${esc(m.date)} ${esc(m.name)}</option>`).join('')}</select></label>
+  <label>Current performance basis<select data-set="basis"><option value="full" ${DB.basis!=='e1rm'?'selected':''}>100% max (E1RM ÷ 0.95)</option><option value="e1rm" ${DB.basis==='e1rm'?'selected':''}>E1RM as calculated</option></select></label></div>
+  <div class="scroll" style="margin-top:10px"><table><tr><th></th><th class="n">Comp</th><th class="n">Current</th><th class="n">Diff</th><th class="n">% of comp</th></tr>
+  ${lifts}${row('Total',rt,ct,1)}${row('GL points (current BW)',glPts(rt,rbw),glPts(ct,cp.bw),2)}${rbw?row('GL points (at comp BW)',glPts(rt,rbw),glPts(ct,rbw),2):''}</table></div>
+  <p class="hint">Current BW: ${cp.bw?cp.bw.toFixed(1)+' kg (latest 7-day average AM weight, '+fd(cp.bwd)+')':'none logged yet'}. Current lifts use your latest E1RM per lift${src?' ('+src+')':''}. "GL points (current BW)" scores your current total at your current bodyweight; "at comp BW" scores it at the competition bodyweight.</p>`;
+}
+
 function rProgress(){
   const P=progRows(),B=bio(),el=$('#tab-progress');
   const best=l=>{const v=P.filter(r=>r[l]);if(!v.length)return'';const b=v.reduce((a,r)=>r[l]>a[l]?r:a),la=v[v.length-1];
@@ -376,7 +441,7 @@ addEventListener('resize',()=>{if(S.tab==='progress')rProgress()});
 function importText(txt){
   try{const j=JSON.parse(String(txt).replace(/^\uFEFF/,'').trim());if(!j||(!Array.isArray(j.mesos)&&!j.nut))throw 0;
     if(!confirm('Replace ALL data on this device with this backup?'))return;
-    DB={v:j.v||0,comp:j.comp??null,nut:j.nut||{},mesos:j.mesos||[]};persist();init();toast('Imported')}
+    DB={v:j.v||0,comp:j.comp??null,nut:j.nut||{},mesos:j.mesos||[],meets:j.meets||[],sex:j.sex||'m',equip:j.equip||'classic',basis:j.basis||'full'};persist();init();toast('Imported')}
   catch(x){toast('That is not a valid export.',1)}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='TEXTAREA'){e.preventDefault();e.target.blur()}});
@@ -390,6 +455,7 @@ document.addEventListener('input',e=>{
     if(v==='')delete o[d.n];else if(isFinite(+v))o[d.n]=+v;
     if(!Object.keys(o).length)delete DB.nut[S.date];
     save();updCal();rBioSoon();return}
+  if(d.meet!=null){meetEdit(t);return}
   if(d.tm){const M=curM();(M.tm=M.tm||{})[d.tm]=t.value;save();refreshCalc();return}
   const W=curW();if(!W||!d.f)return;
   if(d.f==='wk'){W[d.k]=t.value;if(d.k==='start')rWeekSeg()}
@@ -399,6 +465,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
+  if(d.set){DB[d.set]=t.value;save();if(S.tab==='meets')rMeets();return}
+  if(d.ref!=null){S.ref=+t.value;rCmp();return}
   if(t.id==='f_date'){if(t.value){S.date=t.value;rLog()}return}
   if(d.act==='meso'){S.mi=+t.value;S.wk=0;S.dy=0;const M=curM();M.weeks.forEach((w,i)=>{if(w.start&&w.start<=today())S.wk=i});rTrain();return}
   if(t.type==='checkbox'&&d.f==='main'){curW().days[S.dy].main[+d.r][d.k]=t.checked;save();d.k==='b'?rTrain():refreshCalc();return}
@@ -411,6 +479,9 @@ document.addEventListener('click',e=>{
   switch(d.act){
     case'wk':S.wk=+d.i;S.dy=0;rTrain();break;
     case'dy':S.dy=+d.i;rTrain();break;
+    case'delday':if(W&&W.days[S.dy]&&confirm('Delete Day '+(S.dy+1)+(W.days[S.dy].title?' ('+W.days[S.dy].title+')':'')+'? All its lifts and accessories will be removed.')){W.days.splice(S.dy,1);S.dy=Math.max(0,S.dy-1);save();rTrain()}break;
+    case'addmeet':DB.meets.push({date:today(),name:'',bw:'',s:'',b:'',d:''});S.ref=null;save();rMeets();break;
+    case'delmeet':if(confirm('Delete this competition entry?')){DB.meets.splice(+d.i,1);S.ref=null;save();rMeets()}break;
     case'addday':W.days.push(newDay());S.dy=W.days.length-1;save();rTrain();break;
     case'addrow':W.days[S.dy][d.f].push(d.f==='main'?mrow():arow());save();rTrain();break;
     case'del':W.days[S.dy][d.f].splice(+d.r,1);save();rTrain();break;
