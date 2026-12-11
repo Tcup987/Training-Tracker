@@ -71,21 +71,15 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}tr.link{cursor:poin
 .leg span{margin-right:12px;font-size:13px;color:var(--mute)}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 14px;border-radius:6px;display:none;z-index:9;max-width:90vw}
 #toast.err{background:#8E2C25;border-color:#8E2C25}
-/* day boxes + lift highlighting */
-.daybox{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--dc);border-radius:8px;padding:12px;margin:16px 0}
-.dayhead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
-.daynum{background:var(--dc);color:#0E1512;font:700 15px 'Arial Narrow',system-ui,sans-serif;letter-spacing:.04em;padding:4px 12px;border-radius:4px;white-space:nowrap}
-.dayhead input{flex:1;font:600 18px system-ui;background:transparent;border-color:transparent;min-width:0}
-.dayhead input:focus{border-color:var(--line);background:var(--field)}
-.dayhead button.danger{padding:6px 10px;white-space:nowrap}
-.daybox .panel{background:var(--paper);margin-bottom:8px}
-.daybox .scroll td:first-child,.daybox .scroll th:first-child{background:var(--paper)}
+/* lift highlighting: whole row (solid tints so the sticky first column stays opaque) */
+tr[data-lift=squat] td{background:#23353C}
+tr[data-lift=bench] td{background:#392D28}
+tr[data-lift=deadlift] td{background:#353725}
 tr[data-lift=squat] td:first-child{box-shadow:inset 4px 0 0 var(--squat)}
 tr[data-lift=bench] td:first-child{box-shadow:inset 4px 0 0 var(--bench)}
 tr[data-lift=deadlift] td:first-child{box-shadow:inset 4px 0 0 var(--dead)}
-tr[data-lift=squat] textarea[data-w=m]{background:rgba(106,169,230,.20);border-color:var(--squat)}
-tr[data-lift=bench] textarea[data-w=m]{background:rgba(240,118,107,.20);border-color:var(--bench)}
-tr[data-lift=deadlift] textarea[data-w=m]{background:rgba(217,179,90,.20);border-color:var(--dead)}
+tr[data-lift] input:not([type=checkbox]),tr[data-lift] textarea{background:rgba(14,21,18,.35)}
+tr[data-lift] input.auto{background:transparent}
 .lk{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:baseline}
 </style></head><body>
 <header><h1>Training log</h1>
@@ -251,27 +245,26 @@ const MC=[['m','Movement'],['v','Variation'],['s','Sets'],['r','Reps'],['g','Goa
 const AC=[['m','Exercise'],['s','Sets'],['r','Reps'],['l','Load'],['g','RIR','Goal RIR'],['n','Notes']];
 const fit=t=>{t.style.height='auto';t.style.height=Math.min(Math.max(t.scrollHeight+2,30),48)+'px'};
 const liftAttr=r=>{const l=liftOf(r.m);return l?` data-lift="${l}"`:''};
-function cell(di,f,ri,k,r,calc){
-  const at=`data-d="${di}" data-f="${f}" data-r="${ri}" data-k="${k}"`;
+function cell(f,ri,k,r,calc){
+  const at=`data-f="${f}" data-r="${ri}" data-k="${k}"`;
   if(k==='b')return`<td><input type="checkbox" ${at} ${r.b?'checked':''}></td>`;
   if(k==='e')return`<td><input type="checkbox" ${at} ${r.e?'checked':''} ${r.b?'disabled':''}></td>`;
-  if(k==='est')return`<td><input class="auto" disabled ${r.b?'':`data-est="${di}|${ri}"`} data-w="est"></td>`;
+  if(k==='est')return`<td><input class="auto" disabled ${r.b?'':`data-est="${ri}"`} data-w="est"></td>`;
   if(k==='x'&&r.b)return`<td><input class="auto" disabled data-w="x"></td>`;
-  if(calc)return`<td><input class="auto" disabled data-calc="${di}|${f}|${ri}|${calc}" data-w="${k}"></td>`;
+  if(calc)return`<td><input class="auto" disabled data-calc="${f}|${ri}|${calc}" data-w="${k}"></td>`;
   if(['m','v','n'].includes(k))return`<td><textarea rows="1" ${at} data-w="${k}">${esc(r[k])}</textarea></td>`;
   const dec=(f==='main'?['s','r','l','rpe','i']:['s','l']).includes(k);
   return`<td><input ${at} data-w="${k}" ${dec?'inputmode="decimal"':''} value="${esc(r[k])}"></td>`;
 }
-const DAYC=['#3DDC84','#B58CFF','#4FD1C5','#F29BD0','#A8B3BD','#C5E063'];   // one colour per day (none match the lift colours)
-function dayBox(D,di){
-  const head=c=>'<tr>'+c.map(x=>`<th title="${x[2]||x[1]}">${x[1]}</th>`).join('')+'<th></th></tr>';
-  const del=(f,ri)=>`<td><button class="x" data-act="del" data-d="${di}" data-f="${f}" data-r="${ri}">×</button></td>`;
-  const main=D.main.map((r,ri)=>`<tr${liftAttr(r)}>`+MC.map(([k])=>cell(di,'main',ri,k,r,k==='l'&&r.b?'load':k==='i'&&!r.b?'it':null)).join('')+del('main',ri)+'</tr>').join('');
-  const acc=D.acc.map((r,ri)=>`<tr${liftAttr(r)}>`+AC.map(([k])=>cell(di,'acc',ri,k,r,null)).join('')+del('acc',ri)+'</tr>').join('');
-  return`<div class="daybox" style="--dc:${DAYC[di%DAYC.length]}">
-  <div class="dayhead"><span class="daynum">Day ${di+1}</span><input data-d="${di}" data-f="day" data-k="title" value="${esc(D.title)}" placeholder="Day title (optional)"><button class="danger" data-act="delday" data-d="${di}">Delete day</button></div>
-  <div class="sub">Main lifts</div><div class="panel scroll"><table>${head(MC)}${main}</table></div><button class="quiet" data-act="addrow" data-d="${di}" data-f="main">+ Main lift</button>
-  <div class="sub">Accessories</div><div class="panel scroll"><table>${head(AC)}${acc}</table></div><button class="quiet" data-act="addrow" data-d="${di}" data-f="acc">+ Accessory</button></div>`;
+function dayHtml(D){
+  const head=c=>'<tr>'+c.map(h=>`<th title="${h[2]||h[1]}">${h[1]}</th>`).join('')+'<th></th></tr>';
+  const del=(f,ri)=>`<td><button class="x" data-act="del" data-f="${f}" data-r="${ri}">×</button></td>`;
+  const main=D.main.map((r,ri)=>`<tr${liftAttr(r)}>`+MC.map(([k])=>cell('main',ri,k,r,k==='l'&&r.b?'load':k==='i'&&!r.b?'it':null)).join('')+del('main',ri)+'</tr>').join('');
+  const acc=D.acc.map((r,ri)=>`<tr${liftAttr(r)}>`+AC.map(([k])=>cell('acc',ri,k,r,null)).join('')+del('acc',ri)+'</tr>').join('');
+  return`<div class="day-title"><input data-f="day" data-k="title" value="${esc(D.title)}" placeholder="Day title"></div>
+  <div class="sub">Main lifts</div><div class="panel scroll"><table>${head(MC)}${main}</table></div><button class="quiet" data-act="addrow" data-f="main">+ Main lift</button>
+  <div class="sub">Accessories</div><div class="panel scroll"><table>${head(AC)}${acc}</table></div><button class="quiet" data-act="addrow" data-f="acc">+ Accessory</button>
+  <p class="hint"><span class="lk" style="background:var(--squat)"></span>Squat <span class="lk" style="background:var(--bench)"></span>Bench <span class="lk" style="background:var(--dead)"></span>Deadlift: whole rows are colour-coded from the movement name.<br><b>Load</b> is the one weight you enter: it drives back-offs, intensity and E1RM. <b>Range</b> = training max × RPE % × Rel % (comp = 100, pause squat 90-95), shown as low–high (× 0.97 to × 1.03). Tick <b>E1RM</b> on the top sets that count toward the week's E1RM. Tick <b>Back</b> for rows calculated from the top set above (type their intensity, e.g. 0.72).</p>`;
 }
 
 /* ---------- RPE calculator (bottom of Training tab) ---------- */
@@ -300,7 +293,7 @@ function rcUpdate(){
 function rTrain(){
   const el=$('#tab-train'),M=curM();
   if(!M){el.innerHTML='<p class="empty">No mesocycle yet. Open Program to import your data or start a blank one.</p>'+rcHtml();rcUpdate();return}
-  S.wk=Math.min(S.wk,M.weeks.length-1);const W=M.weeks[S.wk];
+  S.wk=Math.min(S.wk,M.weeks.length-1);const W=M.weeks[S.wk];S.dy=Math.min(S.dy,Math.max(W.days.length-1,0));const D=W.days[S.dy];
   el.innerHTML=`<div class="row"><label>Mesocycle<select data-act="meso">${DB.mesos.map((m,i)=>`<option value="${i}" ${i===S.mi?'selected':''}>${esc(m.name)}</option>`).reverse().join('')}</select></label></div>
   <div class="panel" style="margin-top:12px"><div class="row"><b>Training max (kg)</b>
   ${LIFTS.map(l=>`<label>${cap(l)}<input data-tm="${l}" inputmode="decimal" size="6" placeholder="${prevTMtxt(S.mi,l)}" value="${esc(M.tm?.[l]??'')}"></label>`).join('')}</div>
@@ -308,18 +301,17 @@ function rTrain(){
   <div class="seg" id="weekSeg"></div>
   <div class="week"><label class="title"><input data-f="wk" data-k="title" value="${esc(W.title)}"></label>
   <label>Week starts<input type="date" data-f="wk" data-k="start" value="${W.start||''}"></label><div class="e1" id="e1box"></div></div>
-  ${W.days.length?W.days.map((D,i)=>dayBox(D,i)).join(''):'<p class="empty">No days in this week. Add one.</p>'}
-  <button class="quiet" data-act="addday">+ Day</button>
-  <p class="hint"><span class="lk" style="background:var(--squat)"></span>Squat <span class="lk" style="background:var(--bench)"></span>Bench <span class="lk" style="background:var(--dead)"></span>Deadlift: rows are colour-coded from the movement name.<br><b>Load</b> is the one weight you enter: it drives back-offs, intensity and E1RM. <b>Range</b> = training max × RPE % × Rel % (comp = 100, pause squat 90-95), shown as low–high (× 0.97 to × 1.03). Tick <b>E1RM</b> on the top sets that count toward the week's E1RM. Tick <b>Back</b> for rows calculated from the top set above (type their intensity, e.g. 0.72).</p>${rcHtml()}`;
+  <div class="seg">${W.days.map((d,i)=>`<button data-act="dy" data-i="${i}" aria-pressed="${i===S.dy}">Day ${i+1}</button>`).join('')}<button data-act="addday">+ Day</button>${W.days.length?'<button data-act="delday" style="border-color:#8E2C25;color:#F0766B">Delete day</button>':''}</div>
+  <div>${D?dayHtml(D):'<p class="empty">No days in this week. Add one.</p>'}</div>${rcHtml()}`;
   rWeekSeg();refreshCalc();el.querySelectorAll('textarea').forEach(fit);rcUpdate();
 }
 function rWeekSeg(){const M=curM();if(!M||!$('#weekSeg'))return;
   $('#weekSeg').innerHTML=M.weeks.map((w,i)=>`<button data-act="wk" data-i="${i}" aria-pressed="${i===S.wk}">Week ${i+1}${w.start?`<small>${fd(w.start)}</small>`:''}</button>`).join('')}
 function refreshCalc(){
-  const W=curW();if(!W||!$('#e1box'))return;const c=calcWeek(W);
+  const W=curW();if(!W||!$('#e1box'))return;const c=calcWeek(W),D=W.days[S.dy];
   const TM={};LIFTS.forEach(l=>TM[l]=tmax(S.mi,l));
-  document.querySelectorAll('[data-calc]').forEach(i=>{const[di,f,r,k]=i.dataset.calc.split('|');const v=c.days[+di]?.[f]?.[+r]?.[k];i.value=v==null?'':+v.toFixed(3)});
-  document.querySelectorAll('[data-est]').forEach(i=>{const[di,r]=i.dataset.est.split('|');const e=estRange(TM,W.days[+di]?.main[+r]);i.value=e?(e[0]===e[1]?e[0]:e[0]+'–'+e[1]):''});
+  document.querySelectorAll('[data-calc]').forEach(i=>{const[f,r,k]=i.dataset.calc.split('|');const v=c.days[S.dy]?.[f]?.[+r]?.[k];i.value=v==null?'':+v.toFixed(3)});
+  document.querySelectorAll('[data-est]').forEach(i=>{const e=D&&estRange(TM,D.main[+i.dataset.est]);i.value=e?(e[0]===e[1]?e[0]:e[0]+'–'+e[1]):''});
   $('#e1box').innerHTML=LIFTS.map(l=>`<div style="border-color:${COL[l]}"><b>${c.e[l]??'–'}</b><span>${cap(l)} E1RM</span></div>`).join('')+
    `<div><b>${c.vol||'–'}</b><span>Reps (S/B/D)</span></div><div><b>${c.it?c.it.toFixed(2):'–'}</b><span>Avg intensity</span></div>`;
 }
@@ -480,8 +472,8 @@ document.addEventListener('input',e=>{
   if(d.tm){const M=curM();(M.tm=M.tm||{})[d.tm]=t.value;save();refreshCalc();return}
   const W=curW();if(!W||!d.f)return;
   if(d.f==='wk'){W[d.k]=t.value;if(d.k==='start')rWeekSeg()}
-  else if(d.f==='day')W.days[+d.d].title=t.value;
-  else{W.days[+d.d][d.f][+d.r][d.k]=t.value;
+  else if(d.f==='day')W.days[S.dy].title=t.value;
+  else{W.days[S.dy][d.f][+d.r][d.k]=t.value;
     if(d.k==='m'){const tr=t.closest('tr'),l=liftOf(t.value);if(tr){if(l)tr.dataset.lift=l;else delete tr.dataset.lift}}}
   save();refreshCalc();
 });
@@ -491,7 +483,7 @@ document.addEventListener('change',e=>{
   if(d.ref!=null){S.ref=+t.value;rCmp();return}
   if(t.id==='f_date'){if(t.value){S.date=t.value;rLog()}return}
   if(d.act==='meso'){S.mi=+t.value;S.wk=0;S.dy=0;const M=curM();M.weeks.forEach((w,i)=>{if(w.start&&w.start<=today())S.wk=i});rTrain();return}
-  if(t.type==='checkbox'&&d.f==='main'){curW().days[+d.d].main[+d.r][d.k]=t.checked;save();d.k==='b'?rTrain():refreshCalc();return}
+  if(t.type==='checkbox'&&d.f==='main'){curW().days[S.dy].main[+d.r][d.k]=t.checked;save();d.k==='b'?rTrain():refreshCalc();return}
   if(t.id==='imp'&&t.files[0]){const fr=new FileReader();fr.onload=()=>importText(fr.result);fr.readAsText(t.files[0]);t.value=''}
 });
 document.addEventListener('click',e=>{
@@ -500,12 +492,13 @@ document.addEventListener('click',e=>{
   const W=curW(),M=curM();
   switch(d.act){
     case'wk':S.wk=+d.i;S.dy=0;rTrain();break;
-    case'delday':{const D=W&&W.days[+d.d];if(D&&confirm('Delete Day '+(+d.d+1)+(D.title?' ('+D.title+')':'')+'? All its lifts and accessories will be removed.')){W.days.splice(+d.d,1);save();rTrain()}break}
+    case'dy':S.dy=+d.i;rTrain();break;
+    case'delday':if(W&&W.days[S.dy]&&confirm('Delete Day '+(S.dy+1)+(W.days[S.dy].title?' ('+W.days[S.dy].title+')':'')+'? All its lifts and accessories will be removed.')){W.days.splice(S.dy,1);S.dy=Math.max(0,S.dy-1);save();rTrain()}break;
     case'addmeet':DB.meets.push({date:today(),name:'',bw:'',s:'',b:'',d:''});S.ref=null;save();rMeets();break;
     case'delmeet':if(confirm('Delete this competition entry?')){DB.meets.splice(+d.i,1);S.ref=null;save();rMeets()}break;
-    case'addday':W.days.push(newDay());save();rTrain();{const bx=document.querySelectorAll('.daybox');bx[bx.length-1]?.scrollIntoView?.({behavior:'smooth',block:'start'})}break;
-    case'addrow':W.days[+d.d][d.f].push(d.f==='main'?mrow():arow());save();rTrain();break;
-    case'del':W.days[+d.d][d.f].splice(+d.r,1);save();rTrain();break;
+    case'addday':W.days.push(newDay());S.dy=W.days.length-1;save();rTrain();break;
+    case'addrow':W.days[S.dy][d.f].push(d.f==='main'?mrow():arow());save();rTrain();break;
+    case'del':W.days[S.dy][d.f].splice(+d.r,1);save();rTrain();break;
     case'pick':S.date=d.d;rLog();scrollTo(0,0);break;
     case'mk':{const name=$('#m_name').value.trim(),st=$('#m_start').value,ti=$('#m_tpl').value;
       if(!name)return toast('Enter a name.',1);if(DB.mesos.some(m=>m.name===name))return toast('That name is already used.',1);
