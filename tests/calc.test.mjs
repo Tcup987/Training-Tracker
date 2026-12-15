@@ -57,6 +57,12 @@ t('maintenance uses the kcal setting', () => {
   const a = C.bio(nut, c).at(-8), b = C.bio(nut, { ...c, kcal: 500 }).at(-8);
   assert.ok(a.rate < 0 && a.mAvg > b.mAvg);
 });
+t('maintenance windows are settings: trend and maintenance window change the estimate', () => {
+  const nut = {}; for (let i = 0; i < 60; i++) nut[C.addD('2026-01-01', i)] = { f: 80, c: 300 + (i % 9) * 15, p: 180, am: 90 - i * 0.03 + (i % 5) * 0.2 };
+  const base = C.bio(nut, c), a = C.bio(nut, { ...c, mwin: 10 }), b = C.bio(nut, { ...c, trend: 14 });
+  assert.equal(base.length, 60); assert.notEqual(base[30].mAvg, a[30].mAvg); assert.notEqual(base[30].avgC, b[30].avgC);
+  assert.equal(C.bio(nut, { ...c, trend: undefined, mwin: undefined })[30].mAvg, base[30].mAvg);   // old data without the new keys behaves as before (7 / 20)
+});
 t('GL points (IPF 2020 classic): men 90 kg / 700 = 93.06, uses kg internally for lb', () => {
   assert.equal(C.glPts(700, 90, 'm', 'classic').toFixed(2), '93.06');
   assert.equal(C.glPts(700 / 0.45359237, 90 / 0.45359237, 'm', 'classic', 'lb').toFixed(2), '93.06');

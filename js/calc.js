@@ -12,6 +12,8 @@ export const DEFAULTS = {
   rlo: 0.97,         // range low multiplier
   rhi: 1.03,         // range high multiplier
   kcal: 1100,        // maintenance: kcal per unit of weight change per week (1100 per kg)
+  trend: 7,          // days averaged for the calorie and weight trends (and the rate of change)
+  mwin: 20,          // days averaged for the maintenance estimate
   backupDays: 7,     // remind to back up after this many days
   snaps: 3,          // automatic snapshots to keep
   att: [0.91, 0.96, 1],   // opener / second / third attempt as a fraction of estimated max
@@ -113,11 +115,14 @@ export function bio(nut, c) {
   const am = days.map(d => n((nut[d] || {}).am) || null), pm = days.map(d => n((nut[d] || {}).pm) || null);
   const avg = (a, i, lo, hi) => { const v = a.slice(Math.max(0, i + lo), i + hi + 1).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
   const slope = y => { const m = y.length, xm = (m + 1) / 2, ym = y.reduce((a, b) => a + b, 0) / m; let a = 0, b = 0; y.forEach((v, i) => { a += (i + 1 - xm) * (v - ym); b += (i + 1 - xm) ** 2; }); return a / b; };
-  const avgC = cal.map((v, i) => v != null ? avg(cal, i, -3, 3) : null);
-  const avgA = am.map((v, i) => v != null ? avg(am, i, -3, 3) : null);
-  const rate = days.map((_, i) => { if (am[i] == null) return null; const y = avgA.slice(Math.max(0, i - 3), i + 4).filter(x => x != null); return y.length > 1 ? slope(y) * 7 : null; });
+  // centered windows: N days = floor((N-1)/2) before, the rest after (7 -> -3..+3, 20 -> -9..+10)
+  const win = N => { N = Math.max(1, Math.round(N)); const lo = -Math.floor((N - 1) / 2); return [lo, N - 1 + lo]; };
+  const [tl, th] = win(c.trend || 7), [ml, mh] = win(c.mwin || 20);
+  const avgC = cal.map((v, i) => v != null ? avg(cal, i, tl, th) : null);
+  const avgA = am.map((v, i) => v != null ? avg(am, i, tl, th) : null);
+  const rate = days.map((_, i) => { if (am[i] == null) return null; const y = avgA.slice(Math.max(0, i + tl), i + th + 1).filter(x => x != null); return y.length > 1 ? slope(y) * 7 : null; });
   const maint = days.map((_, i) => avgA[i] != null && cal[i] != null && rate[i] != null ? avgC[i] - rate[i] * c.kcal : null);
-  const mAvg = days.map((_, i) => maint[i] != null ? avg(maint, i, -9, 10) : null);
+  const mAvg = days.map((_, i) => maint[i] != null ? avg(maint, i, ml, mh) : null);
   return days.map((d, i) => ({ d, cal: cal[i], avgC: avgC[i], am: am[i], pm: pm[i], avgA: avgA[i], rate: rate[i], maint: maint[i], mAvg: mAvg[i] }));
 }
 

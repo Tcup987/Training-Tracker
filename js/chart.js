@@ -38,9 +38,11 @@ export function chart(id, series, o = {}) {
     const v = x0 + (x1 - x0) * (nx ? i / nx : .5);
     g += `<text x="${X(v)}" y="${H - 6}" text-anchor="${nx === 0 || (i > 0 && i < nx) ? 'middle' : i === 0 ? 'start' : 'end'}" fill="#8FA39A" font-size="11">${fdm(v)}</text>`;
   }
-  marks.forEach(m => {                                   // mesocycle boundaries
-    const mx = t(m.d); if (mx < x0 || mx > x1) return;
-    g += `<line x1="${X(mx)}" x2="${X(mx)}" y1="${T}" y2="${H - B}" stroke="#4A5F55" stroke-dasharray="3 3"/><text x="${X(mx) + 3}" y="${T + 9}" fill="#8FA39A" font-size="10">${esc(String(m.label).slice(0, 12))}</text>`;
+  let labelEnd = -Infinity;                              // mesocycle boundaries; a label is skipped if it would overlap the previous one
+  marks.filter(m => { const mx = t(m.d); return mx >= x0 && mx <= x1; }).sort((a, b) => t(a.d) - t(b.d)).forEach(m => {
+    const x = X(t(m.d)), text = String(m.label).slice(0, 12), w = text.length * 6 + 6;
+    g += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="#4A5F55" stroke-dasharray="3 3"/>`;
+    if (x + 3 >= labelEnd) { g += `<text x="${x + 3}" y="${T + 9}" fill="#8FA39A" font-size="10">${esc(text)}</text>`; labelEnd = x + 3 + w; }
   });
   refs.forEach(r => {                                    // e.g. competition max
     const y = Y(r.v); if (y < T - 1 || y > H - B + 1) return;

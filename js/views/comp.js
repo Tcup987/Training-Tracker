@@ -53,7 +53,7 @@ function rCmp() {
   <label>Current performance basis<select data-set="basis"><option value="full" ${DB.basis !== 'e1rm' ? 'selected' : ''}>100% max (E1RM ÷ ${c.tmfrac})</option><option value="e1rm" ${DB.basis === 'e1rm' ? 'selected' : ''}>E1RM as calculated</option></select></label></div>
   <div class="scroll" style="margin-top:10px"><table><tr><th></th><th class="n">Comp</th><th class="n">Current</th><th class="n">Diff</th><th class="n">% of comp</th></tr>
   ${LIFTS.map(l => row(cap(l), n(ref[LK[l]]), cur[l] ?? null, 1)).join('')}${row('Total', rt, ct, 1)}${row('GL points (current BW)', glPts(rt, rbw, DB.sex, DB.equip, u), glPts(ct, cp.bw, DB.sex, DB.equip, u), 2)}${rbw ? row('GL points (at comp BW)', glPts(rt, rbw, DB.sex, DB.equip, u), glPts(ct, rbw, DB.sex, DB.equip, u), 2) : ''}</table></div>
-  <p class="hint">Current BW: ${cp.bw ? cp.bw.toFixed(1) + ' ' + u + ' (latest 7-day average AM weight, ' + fd(cp.bwd) + ')' : 'none logged yet'}. Current lifts use your latest E1RM per lift${src ? ' (' + src + ')' : ''}.</p>`;
+  <p class="hint">Current BW: ${cp.bw ? cp.bw.toFixed(1) + ' ' + u + ' (latest ' + c.trend + '-day average AM weight, ' + fd(cp.bwd) + ')' : 'none logged yet'}. Current lifts use your latest E1RM per lift${src ? ' (' + src + ')' : ''}.</p>`;
 }
 
 // the meet inputs are drawn once (not re-drawn while typing, so focus is kept); rPlan() redraws only the results below them

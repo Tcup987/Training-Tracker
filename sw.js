@@ -1,4 +1,4 @@
-const V = 'tt-v3';
+const V = 'tt-v3.1';
 const FILES = ['./', './index.html', './styles.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './js/main.js', './js/calc.js', './js/data.js', './js/store.js', './js/ui.js', './js/chart.js', './js/state.js',
   './js/views/log.js', './js/views/train.js', './js/views/program.js', './js/views/progress.js', './js/views/comp.js', './js/views/settings.js'];

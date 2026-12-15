@@ -25,7 +25,7 @@ function updCal() {
 }
 
 function rBio() {
-  const b = bio(DB.nut, DB.cfg), u = U();
+  const b = bio(DB.nut, DB.cfg), u = U(), tw = DB.cfg.trend;
   let m = null; for (let i = b.length - 1; i >= 0; i--) if (b[i].mAvg) { m = b[i]; break; }
   const lastA = [...b].reverse().find(r => r.avgA), mb = $('#maintBox');
   if (!mb.contains(document.activeElement)) mb.innerHTML = `<h2>Maintenance</h2><div><span class="big">${m ? Math.round(m.mAvg) : '–'}</span><span class="unit">kcal / day</span></div>
@@ -33,7 +33,7 @@ function rBio() {
   <div class="row" style="margin-top:12px"><label>Comp weight (${u})<input data-n="comp" inputmode="decimal" size="6" value="${DB.comp ?? ''}"></label></div>
   <p class="hint">${lastA && DB.comp ? 'Latest average AM weight is ' + (lastA.avgA - DB.comp >= 0 ? '+' : '') + (lastA.avgA - DB.comp).toFixed(1) + ' ' + u + ' from comp.' : ''}</p>`;
   const f1 = v => v == null ? '–' : Math.round(v * 10) / 10;
-  $('#bioTable').innerHTML = `<tr><th>Date</th><th class="n">Calories</th><th class="n">7-day avg</th><th class="n">AM</th><th class="n">Avg AM</th><th class="n">${u}/wk</th><th class="n">Maint.</th></tr>` +
+  $('#bioTable').innerHTML = `<tr><th>Date</th><th class="n">Calories</th><th class="n">${tw}-day avg</th><th class="n">AM</th><th class="n">Avg AM</th><th class="n">${u}/wk</th><th class="n">Maint.</th></tr>` +
     b.slice(-14).reverse().map(r => `<tr class="link" data-act="pick" data-day="${r.d}"><td>${fd(r.d)}</td><td class="n">${r.cal ? Math.round(r.cal) : '–'}</td><td class="n">${r.avgC ? Math.round(r.avgC) : '–'}</td><td class="n">${f1(r.am)}</td><td class="n">${f1(r.avgA)}</td><td class="n">${r.rate == null ? '–' : r.rate.toFixed(2)}</td><td class="n">${r.mAvg ? Math.round(r.mAvg) : '–'}</td></tr>`).join('');
 }
 let bt; const rBioSoon = () => { clearTimeout(bt); bt = setTimeout(() => { if (S.tab === 'log') rBio(); }, 500); };

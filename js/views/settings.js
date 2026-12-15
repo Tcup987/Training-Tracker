@@ -6,13 +6,15 @@ import { validate, normalize, mergeInto } from '../data.js';
 import * as store from '../store.js';
 
 // key -> [min, max] accepted range
-const RULES = { step: [0.1, 50], e1div: [0.8, 1.5], tmfrac: [0.7, 1.2], rlo: [0.5, 1.2], rhi: [0.8, 1.5], kcal: [100, 10000], backupDays: [0, 365], snaps: [1, 20] };
+const RULES = { step: [0.1, 50], e1div: [0.8, 1.5], tmfrac: [0.7, 1.2], rlo: [0.5, 1.2], rhi: [0.8, 1.5], kcal: [100, 10000], trend: [2, 28], mwin: [3, 60], backupDays: [0, 365], snaps: [1, 20] };
 const FIELDS = [
   ['step', 'Load rounding step', 'Loads, E1RMs and ranges round to this increment (2.5 kg, or 5 lb).'],
   ['e1div', 'E1RM divisor', 'E1RM = estimated max from the RPE table ÷ this number (default 1.05).'],
   ['tmfrac', 'Training max fraction', 'Training max = best E1RM of the previous block ÷ this number (default 0.95), the 100% estimate used by the Range column and the comp comparison.'],
   ['rlo', 'Range low multiplier', 'Low end of a load range (default 0.97).'],
   ['rhi', 'Range high multiplier', 'High end of a load range (default 1.03).'],
+  ['trend', 'Trend window (days)', 'Calories and weight are averaged over this many days (centered), and the rate of change is the slope across the same window (default 7).'],
+  ['mwin', 'Maintenance window (days)', 'The maintenance estimate is the average of the daily estimates over this many days (centered). A longer window is smoother but reacts more slowly (default 20).'],
   ['kcal', 'Maintenance: kcal per kg (or lb) of weight change', 'Used with your weight trend to estimate maintenance (default 1100 per kg per weekly rate; use 500 for pounds).']
 ];
 
@@ -84,7 +86,7 @@ export function input(e, t, d) {
     const k = d.cfg, [lo, hi] = RULES[k], v = n(t.value);
     const ok = v != null && v >= lo && v <= hi && !(k === 'rlo' && v >= c.rhi) && !(k === 'rhi' && v <= c.rlo);
     t.classList.toggle('bad', !ok); if (!ok) return true;
-    c[k] = (k === 'snaps' || k === 'backupDays') ? Math.round(v) : v; save(); note(); return true;
+    c[k] = ['snaps', 'backupDays', 'trend', 'mwin'].includes(k) ? Math.round(v) : v; save(); note(); return true;
   }
   if (d.att != null) {
     const v = n(t.value), ok = v != null && v >= 50 && v <= 120; t.classList.toggle('bad', !ok); if (!ok) return true;
